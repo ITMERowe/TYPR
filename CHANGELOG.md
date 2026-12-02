@@ -2,6 +2,14 @@
 
 All notable changes to TYPR are documented in this file. Each version starts with **Highlights**: a short list for users, shown first on the GitHub Release. The sections after it are the full list; put the biggest changes first in each.
 
+## 1.1.0 (2026-12-02)
+
+### Highlights
+- New **Compatibility keys** switch: types real key presses, so text arrives in Teams remote control (it dropped everything except Space and Enter)
+
+### Added
+- Compatibility keys (Typing card, off by default): letters go out as real key presses with scan codes instead of Unicode packets. Characters that need Ctrl, Alt or AltGr, and emoji, still go out as Unicode
+
 ## 1.0.0 (2026-11-26)
 
 ### Highlights

@@ -436,6 +436,8 @@ namespace TYPR
         public bool WindowMaximized { get; set; }
         // Files from before the setting existed load it as false (off).
         public bool ShowLineNumbers { get; set; }
+        // Real key presses instead of Unicode packets, for Teams remote control. Off by default.
+        public bool CompatibilityKeys { get; set; }
     }
 
     internal sealed class TextTemplate
@@ -769,6 +771,36 @@ namespace TYPR
             SendInputChecked(inputs);
         }
 
+        [DllImport("user32.dll")]
+        private static extern short VkKeyScan(char ch);
+
+        // Real key presses (virtual key + scan code, Shift when needed) for remote tools that drop
+        // Unicode packets, such as Teams remote control. False when the layout has no plain or Shift
+        // key for the character; the caller then falls back to a Unicode packet.
+        public static bool TrySendKeyPress(char ch)
+        {
+            short map = VkKeyScan(ch);
+            if (map == -1 || (map & 0xFF00 & ~0x0100) != 0) return false; // no key, or Ctrl/Alt/AltGr needed
+            ushort vk = (ushort)(map & 0xFF);
+            bool shift = (map & 0x0100) != 0;
+            ushort scan = (ushort)MapVirtualKey(vk, 0);
+            ushort shiftScan = (ushort)MapVirtualKey(0x10, 0);
+
+            var inputs = new List<INPUT>(4);
+            void Add(ushort key, ushort sc, uint flags)
+            {
+                var input = new INPUT { type = INPUT_KEYBOARD };
+                input.U.ki = new KEYBDINPUT { wVk = key, wScan = sc, dwFlags = flags };
+                inputs.Add(input);
+            }
+            if (shift) Add(0x10, shiftScan, 0);
+            Add(vk, scan, 0);
+            Add(vk, scan, KEYEVENTF_KEYUP);
+            if (shift) Add(0x10, shiftScan, KEYEVENTF_KEYUP);
+            SendInputChecked(inputs.ToArray());
+            return true;
+        }
+
         public static void SendVirtualKey(ushort vk)
         {
             var inputs = new INPUT[2];
@@ -967,6 +999,7 @@ namespace TYPR
         private readonly Label jitterValue = new Label();
         private readonly ToggleCheckBox pressEnter = new ToggleCheckBox();
         private readonly ToggleCheckBox lineNumbers = new ToggleCheckBox();
+        private readonly ToggleCheckBox compatKeys = new ToggleCheckBox();
         private readonly LineNumberGutter lineGutter = new LineNumberGutter();
         private readonly RoundedButton start = new RoundedButton { Kind = ButtonKind.Primary };
         private readonly RoundedButton stop = new RoundedButton { Kind = ButtonKind.Secondary };
@@ -1103,6 +1136,13 @@ namespace TYPR
             };
 
             pressEnter.AccessibleName = "End with Enter";
+            compatKeys.AccessibleName = "Compatibility keys";
+            compatKeys.SetInitial(Theme.Settings.CompatibilityKeys);
+            compatKeys.CheckedChanged += (_, __) =>
+            {
+                Theme.Settings.CompatibilityKeys = compatKeys.Checked;
+                Theme.SaveSettings();
+            };
             // Purely visual, so it stays live during a run; it never touches the text or the selection.
             lineNumbers.AccessibleName = "Line numbers";
             lineNumbers.SetInitial(Theme.Settings.ShowLineNumbers);
@@ -1297,7 +1337,8 @@ namespace TYPR
                 SettingRow(Glyph.Speed, Theme.Text, "Speed", Fixed(cpm, Dpi.S(96)), "Characters per minute"),
                 SettingRow(Glyph.Stopwatch, Theme.Text, "Start delay", Fixed(startDelay, Dpi.S(68)), "Seconds to focus the target window"),
                 SliderRow(Glyph.Pulse, "Humanize pacing", jitter, jitterValue),
-                SwitchRow(Glyph.Enter, "End with Enter", pressEnter, "Press Enter after the last character"));
+                SwitchRow(Glyph.Enter, "End with Enter", pressEnter, "Press Enter after the last character"),
+                SwitchRow(Glyph.Keyboard, "Compatibility keys", compatKeys, "Real key presses. Turn on for Teams remote control"));
             // Its own group: Typing is locked during a run, this switch is not.
             var editor = CardRows(
                 SwitchRow(Glyph.LineNumbers, "Line numbers", lineNumbers, "Show line numbers left of the text. Ctrl+Shift+L"));
@@ -2634,7 +2675,7 @@ namespace TYPR
         {
             Control[] kept =
             {
-                editorCard!, cpm, startDelay, jitter, jitterValue, pressEnter, lineNumbers, start, stop, startHotkey, stopHotkey,
+                editorCard!, cpm, startDelay, jitter, jitterValue, pressEnter, compatKeys, lineNumbers, start, stop, startHotkey, stopHotkey,
                 statusDot, status, characterCount, maximizeButton,
                 themeToggleButton, sidebarToggle, addTemplateButton, resetHotkeysLink
             };
@@ -2770,7 +2811,8 @@ namespace TYPR
                     else if (ch == '\t') NativeMethods.SendVirtualKey((ushort)Keys.Tab);
                     else
                     {
-                        NativeMethods.SendUnicodeChar(ch);
+                        if (!(Theme.Settings.CompatibilityKeys && NativeMethods.TrySendKeyPress(ch)))
+                            NativeMethods.SendUnicodeChar(ch);
                         // Keep a surrogate pair's two halves together — a jitter delay between
                         // them risks the receiving app/IME failing to recombine them into one
                         // character (e.g. emoji outside the Basic Multilingual Plane).
@@ -2834,7 +2876,7 @@ namespace TYPR
             start.Kind = running ? ButtonKind.Secondary : ButtonKind.Primary;
             statusDot.Busy = running;
             SetTemplateTabsEnabled(!running);
-            foreach (Control control in new Control[] { cpm, startDelay, jitter, pressEnter, startHotkey, stopHotkey, resetHotkeysLink, themeToggleButton })
+            foreach (Control control in new Control[] { cpm, startDelay, jitter, pressEnter, compatKeys, startHotkey, stopHotkey, resetHotkeysLink, themeToggleButton })
                 control.Enabled = !running;
             text.ReadOnly = running;
             UpdateCharacterChip();
@@ -3068,7 +3110,8 @@ namespace TYPR
         public const string Stopwatch = "\uE916";
         public const string Pulse = "\uE9D9";
         public const string Enter = "\uE751";
-        public const string LineNumbers = "\uE8FD"; // BulletedList: markers down the left of lines
+        public const string Keyboard = "";
+        public const string LineNumbers ="\uE8FD"; // BulletedList: markers down the left of lines
         public const string Play = "\uE768";
         public const string Stop = "\uE71A";
         public const string Sidebar = "\uE90C";
