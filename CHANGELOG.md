@@ -8,7 +8,7 @@ All notable changes to TYPR are documented in this file. Each version starts wit
 - Compatibility keys no longer skip letters or turn digits into symbols in Teams remote control
 
 ### Fixed
-- Compatibility keys: each key event is sent on its own with a short gap, left Shift is used, and Shift is always released
+- Compatibility keys: each key event is sent on its own with a short gap, left Shift is used, and Shift is released again before the next unshifted key so digits no longer turn into symbols
 
 ## 1.1.0 (2026-12-02)
 

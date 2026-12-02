@@ -777,6 +777,8 @@ namespace TYPR
         // Real key presses (virtual key + scan code, Shift when needed) for remote tools that drop
         // Unicode packets, such as Teams remote control. False when the layout has no plain or Shift
         // key for the character; the caller then falls back to a Unicode packet.
+        private static bool shiftWasUsed;
+
         public static bool TrySendKeyPress(char ch)
         {
             short map = VkKeyScan(ch);
@@ -795,15 +797,25 @@ namespace TYPR
                 SendInputChecked(new[] { input });
                 Thread.Sleep(2);
             }
+            // After a shifted character the relay may have lost the Shift release. Release every Shift
+            // again before an unshifted key (a key-up of a key that is not down does nothing).
+            if (!shift && shiftWasUsed)
+            {
+                Send(0x10, 0x2A, KEYEVENTF_KEYUP);
+                Send(LShift, LShiftScan, KEYEVENTF_KEYUP);
+                Send(0xA1, 0x36, KEYEVENTF_KEYUP);
+                Thread.Sleep(8);
+                shiftWasUsed = false;
+            }
             try
             {
-                if (shift) Send(LShift, LShiftScan, 0);
+                if (shift) { Send(LShift, LShiftScan, 0); Thread.Sleep(8); shiftWasUsed = true; }
                 Send(vk, scan, 0);
                 Send(vk, scan, KEYEVENTF_KEYUP);
             }
             finally
             {
-                if (shift) Send(LShift, LShiftScan, KEYEVENTF_KEYUP);
+                if (shift) { Thread.Sleep(4); Send(LShift, LShiftScan, KEYEVENTF_KEYUP); }
             }
             return true;
         }
