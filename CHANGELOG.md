@@ -2,6 +2,14 @@
 
 All notable changes to TYPR are documented in this file. Each version starts with **Highlights**: a short list for users, shown first on the GitHub Release. The sections after it are the full list; put the biggest changes first in each.
 
+## 1.1.1 (2026-12-02)
+
+### Highlights
+- Compatibility keys no longer skip letters or turn digits into symbols in Teams remote control
+
+### Fixed
+- Compatibility keys: each key event is sent on its own with a short gap, left Shift is used, and Shift is always released
+
 ## 1.1.0 (2026-12-02)
 
 ### Highlights

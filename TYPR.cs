@@ -784,20 +784,27 @@ namespace TYPR
             ushort vk = (ushort)(map & 0xFF);
             bool shift = (map & 0x0100) != 0;
             ushort scan = (ushort)MapVirtualKey(vk, 0);
-            ushort shiftScan = (ushort)MapVirtualKey(0x10, 0);
-
-            var inputs = new List<INPUT>(4);
-            void Add(ushort key, ushort sc, uint flags)
+            const ushort LShift = 0xA0, LShiftScan = 0x2A;
+            // Remote-control relays can reorder or drop events that arrive in the same instant, which
+            // skipped letters and left Shift down (digits came out as symbols). So each event goes out
+            // alone with a short gap, and Shift is always released.
+            void Send(ushort key, ushort sc, uint flags)
             {
                 var input = new INPUT { type = INPUT_KEYBOARD };
                 input.U.ki = new KEYBDINPUT { wVk = key, wScan = sc, dwFlags = flags };
-                inputs.Add(input);
+                SendInputChecked(new[] { input });
+                Thread.Sleep(2);
             }
-            if (shift) Add(0x10, shiftScan, 0);
-            Add(vk, scan, 0);
-            Add(vk, scan, KEYEVENTF_KEYUP);
-            if (shift) Add(0x10, shiftScan, KEYEVENTF_KEYUP);
-            SendInputChecked(inputs.ToArray());
+            try
+            {
+                if (shift) Send(LShift, LShiftScan, 0);
+                Send(vk, scan, 0);
+                Send(vk, scan, KEYEVENTF_KEYUP);
+            }
+            finally
+            {
+                if (shift) Send(LShift, LShiftScan, KEYEVENTF_KEYUP);
+            }
             return true;
         }
 
